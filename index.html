@@ -23,12 +23,16 @@ h1{margin:0 0 8px;font-size:32px;letter-spacing:1px} .sub{color:#c5e3f5;margin-b
 #hint{font-size:12px;color:#c5d9e5;line-height:1.5;margin-top:14px}
 #cam{position:fixed;right:8px;top:56px;width:116px;height:86px;object-fit:cover;transform:scaleX(-1);border:2px solid #ffffff77;border-radius:12px;display:none;z-index:2}
 #status{position:absolute;left:12px;bottom:80px;font-size:12px}
+#armInventory{position:fixed;display:none;z-index:3;pointer-events:none;transform:translate(-50%,-50%) rotate(-12deg);padding:7px;background:#25201bdc;border:3px solid #9b7950;border-radius:13px;box-shadow:0 4px 14px #0009;gap:5px;grid-template-columns:repeat(5,34px)}
+.armSlot{width:34px;height:36px;border:2px solid #9b9b9b;background:#303030e8;display:grid;place-items:center;font-size:19px;border-radius:5px}.armSlot.active{border-color:#ffe45c;background:#62522c}
+
 .hidden{display:none!important}
 </style>
 </head>
 <body>
 <div id="game"></div>
 <video id="cam" autoplay playsinline muted></video>
+<div id="armInventory"><div class="armSlot active">🟫</div><div class="armSlot">🪨</div><div class="armSlot">🌿</div><div class="armSlot">🪵</div><div class="armSlot">💎</div></div>
 <div id="hud">
  <div id="top"><div class="pill">⛏ BLOCKWORLD</div><div class="pill" id="mode">MANOS ACTIVAS</div></div>
  <div id="cross"></div><div id="status" class="pill">Activa ✋ y usa solo tus manos</div>
@@ -51,8 +55,16 @@ camera.position.set(0,3.2,8);
 const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;root.appendChild(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xd9efff,0x64734b,2));
 const sun=new THREE.DirectionalLight(0xfff1d0,2.4);sun.position.set(-15,25,12);sun.castShadow=true;scene.add(sun);
-const mats={grass:new THREE.MeshStandardMaterial({color:0x63a83d,roughness:1}),dirt:new THREE.MeshStandardMaterial({color:0x80502f,roughness:1}),stone:new THREE.MeshStandardMaterial({color:0x858b91,roughness:1}),wood:new THREE.MeshStandardMaterial({color:0x95602f}),leaf:new THREE.MeshStandardMaterial({color:0x327d3b}),ore:new THREE.MeshStandardMaterial({color:0x27c9d8,metalness:.25,roughness:.35}),table:new THREE.MeshStandardMaterial({color:0x70401f,roughness:1})};
+function pixelTexture(base, flecks, seed){const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,64,64);let n=seed;for(let i=0;i<240;i++){n=(n*1664525+1013904223)>>>0;const x=n%64;n=(n*1664525+1013904223)>>>0;const y=n%64;n=(n*1664525+1013904223)>>>0;g.globalAlpha=.25+(n%50)/100;g.fillStyle=flecks[n%flecks.length];const z=1+n%5;g.fillRect(x,y,z,z)}g.globalAlpha=1;const t=new THREE.CanvasTexture(c);t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestMipmapNearestFilter;t.colorSpace=THREE.SRGBColorSpace;return t;}
+const mats={grass:new THREE.MeshStandardMaterial({map:pixelTexture('#548c32',['#75b747','#345b25','#91c94b'],2),roughness:1}),dirt:new THREE.MeshStandardMaterial({map:pixelTexture('#80502f',['#9a653c','#60391f','#b07a4a'],5),roughness:1}),stone:new THREE.MeshStandardMaterial({map:pixelTexture('#777d82',['#a1a6a9','#555b60','#8e9498'],9),roughness:1}),wood:new THREE.MeshStandardMaterial({map:pixelTexture('#855027',['#b77a3c','#58351c','#d19a55'],12)}),leaf:new THREE.MeshStandardMaterial({map:pixelTexture('#286b32',['#3f963e','#174d28','#65a94b'],17)}),ore:new THREE.MeshStandardMaterial({map:pixelTexture('#315b67',['#29d6e5','#80f4f5','#1e8999'],21),metalness:.15,roughness:.4}),table:new THREE.MeshStandardMaterial({map:pixelTexture('#70401f',['#a16a35','#4e2a16','#c08a4c'],25),roughness:1})};
 const geo=new THREE.BoxGeometry(1,1,1), blocks=[]; const group=new THREE.Group();scene.add(group);
+// Visible tracked hands: landmark joints and bone links rendered in the 3D view.
+const trackedHands=new THREE.Group();camera.add(trackedHands);scene.add(camera);const handVisuals=[];
+const handLinks=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const jointMat=new THREE.MeshBasicMaterial({color:0xffc98e});const boneMat=new THREE.LineBasicMaterial({color:0x5d3825,linewidth:3});
+function makeHand(){const group=new THREE.Group();const joints=[];for(let i=0;i<21;i++){const m=new THREE.Mesh(new THREE.SphereGeometry(i===0?.025:.018,8,6),jointMat);group.add(m);joints.push(m)}const lines=[];for(const [a,b] of handLinks){const geo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);const line=new THREE.Line(geo,boneMat);group.add(line);lines.push({line,a,b})}trackedHands.add(group);return {group,joints,lines}}
+for(let i=0;i<2;i++)handVisuals.push(makeHand());
+
 function block(x,y,z,type='grass'){const m=new THREE.Mesh(geo,mats[type]||mats.dirt);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;m.userData.type=type;group.add(m);blocks.push(m);return m}
 for(let x=-18;x<=18;x++)for(let z=-18;z<=18;z++){let h=Math.floor(1.4+Math.sin(x*.23)*1.2+Math.cos(z*.19)*1.1);for(let y=-2;y<=h;y++)block(x,y,z,y===h?'grass':y>h-3?'dirt':'stone');}
 function tree(x,z){let h=3+Math.floor(Math.random()*2);for(let y=1;y<=h;y++)block(x,y,z,'wood');for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)for(let dy=h-1;dy<=h+2;dy++)if(Math.abs(dx)+Math.abs(dz)+(dy===h+2?2:0)<5&&Math.random()>.12)block(x+dx,dy,z+dz,'leaf')}
@@ -107,7 +119,9 @@ function bindMove(id,x,z){let el=document.getElementById(id);el.addEventListener
 bindMove('moveF',0,-1);bindMove('moveB',0,1);bindMove('moveL',-1,0);bindMove('moveR',1,0);
 addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 
-document.querySelector('#start').onclick=()=>{document.querySelector('#panel').classList.add('hidden');document.querySelector('#hands').click();};
+let gyroOn=false,gyroBase=null;function enableGyro(){const begin=()=>{gyroOn=true;document.querySelector('#mode').textContent='GIROSCOPIO + MANOS';};if(typeof DeviceOrientationEvent==='undefined'){document.querySelector('#status').textContent='Este navegador no ofrece giroscopio';return}if(typeof DeviceOrientationEvent.requestPermission==='function'){DeviceOrientationEvent.requestPermission().then(v=>{if(v==='granted')begin();else document.querySelector('#status').textContent='Permite el giroscopio en Safari'}).catch(()=>{});}else begin();}
+addEventListener('deviceorientation',e=>{if(!gyroOn||e.alpha==null)return;if(!gyroBase)gyroBase={a:e.alpha,b:e.beta||0,g:e.gamma||0};const da=((e.alpha-gyroBase.a+540)%360)-180;const dg=((e.gamma-gyroBase.g+540)%360)-180;yaw=-da*Math.PI/180;pitch=Math.max(-1.15,Math.min(1.15,((e.beta||0)-gyroBase.b)*Math.PI/180*.85));},{passive:true});
+document.querySelector('#start').onclick=()=>{document.querySelector('#panel').classList.add('hidden');enableGyro();document.querySelector('#hands').click();};
 let handsPromise=null;
 document.querySelector('#hands').onclick=async()=>{if(handOn){handOn=false;document.querySelector('#cam').style.display='none';document.querySelector('#status').textContent='Seguimiento de manos apagado';return}
 try{const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:640,height:480},audio:false});const video=document.querySelector('#cam');video.srcObject=stream;video.style.display='block';await video.play();handOn=true;document.querySelector('#status').textContent='Cargando seguimiento de manos…';
@@ -115,7 +129,11 @@ const {FilesetResolver,HandLandmarker}=await import('https://cdn.jsdelivr.net/np
 const fs=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
 const detector=await HandLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate:'GPU'},runningMode:'VIDEO',numHands:2});
 document.querySelector('#status').textContent='✋ Manos activas: da un puñetazo hacia delante para romper bloques';
-let stamp=-1;function scan(){if(!handOn)return;if(video.readyState>=2&&video.currentTime!==stamp){stamp=video.currentTime;let r=detector.detectForVideo(video,performance.now());if(r.landmarks?.length){let lm=r.landmarks[0],tip=lm[8],thumb=lm[4],wrist=lm[0],middleMcp=lm[9];handPoint={x:tip.x,y:tip.y};if(lastHandX!==null&&!handPinching){let dx=tip.x-lastHandX,dy=tip.y-lastHandY;yaw+=dx*1.9;pitch=Math.max(-1.15,Math.min(1.15,pitch+dy*1.5));}lastHandX=tip.x;lastHandY=tip.y;let pinch=Math.hypot(tip.x-thumb.x,tip.y-thumb.y)<.055;let now=performance.now();
+let stamp=-1;function scan(){if(!handOn)return;if(video.readyState>=2&&video.currentTime!==stamp){stamp=video.currentTime;let r=detector.detectForVideo(video,performance.now());if(r.landmarks?.length){r.landmarks.forEach((lm,hi)=>{const hv=handVisuals[hi];hv.group.visible=true;lm.forEach((p,i)=>{hv.joints[i].position.set((.5-p.x)*1.05,(.5-p.y)*.82,-1.35)});hv.lines.forEach(o=>{o.line.geometry.setFromPoints([hv.joints[o.a].position,hv.joints[o.b].position])});});for(let hi=r.landmarks.length;hi<2;hi++)handVisuals[hi].group.visible=false;
+let handIndex=0;if(r.handedness?.[0]?.[0]?.categoryName==='Right'&&r.landmarks.length>1)handIndex=1;let lm=r.landmarks[handIndex],tip=lm[8],thumb=lm[4],wrist=lm[0],middleMcp=lm[9];
+// Forearm-mounted inventory follows the wrist of the left hand when detected.
+const leftIdx=(r.handedness||[]).findIndex(h=>h[0]?.categoryName==='Left');if(leftIdx>=0){const w=r.landmarks[leftIdx][0],inv=document.querySelector('#armInventory');inv.style.display='grid';inv.style.left=(w.x*innerWidth)+'px';inv.style.top=(w.y*innerHeight+65)+'px';}else document.querySelector('#armInventory').style.display='none';
+handPoint={x:tip.x,y:tip.y};lastHandX=tip.x;lastHandY=tip.y;let pinch=Math.hypot(tip.x-thumb.x,tip.y-thumb.y)<.055;let now=performance.now();
 // A closed fist is estimated by curled fingertips; a quick increase in palm size signals a forward punch.
 let curled=0;for(let id of [8,12,16,20]){let pip=id-2;let dTip=Math.hypot(lm[id].x-wrist.x,lm[id].y-wrist.y);let dPip=Math.hypot(lm[pip].x-wrist.x,lm[pip].y-wrist.y);if(dTip<dPip*.92)curled++;}
 let fist=curled>=3;
@@ -127,7 +145,7 @@ let pinkyCurled=Math.hypot(lm[20].x-wrist.x,lm[20].y-wrist.y)<Math.hypot(lm[18].
 pointingForward=indexTipDist>indexPipDist*1.12&&middleCurled&&ringCurled&&pinkyCurled&&!pinch;
 let palmSize=Math.hypot(middleMcp.x-wrist.x,middleMcp.y-wrist.y);let forwardPunch=fist&&lastPalmSize>0&&palmSize>lastPalmSize*1.12&&now-lastPunchAt>550;lastPalmSize=palmSize;
 if(forwardPunch){lastPunchAt=now;if(!heldBlock&&!craftOpen){const hit=handRay(tip.x,tip.y);if(hit&&hit.object.userData.type!=='table'){group.remove(hit.object);blocks.splice(blocks.indexOf(hit.object),1);document.querySelector('#status').textContent='¡Bloque roto con un puñetazo!';}else if(hit?.object.userData.type==='table'){openCraft();}}}
-if(pinch&&!handPinching){handPinching=true;pinchStarted=now;lastPinch=now;handActionStart(tip.x,tip.y)}else if(!pinch&&handPinching){handPinching=false;handActionEnd(tip.x,tip.y)}
+if(pinch&&!handPinching){handPinching=true;pinchStarted=now;lastPinch=now;const inv=document.querySelector('#armInventory');if(inv.style.display==='grid'&&tip.y>.68&&tip.y<.98){const slot=Math.max(0,Math.min(4,Math.floor(tip.x*5)));selected=['dirt','stone','grass','wood','ore'][slot];inv.querySelectorAll('.armSlot').forEach((e,i)=>e.classList.toggle('active',i===slot));}else handActionStart(tip.x,tip.y)}else if(!pinch&&handPinching){handPinching=false;handActionEnd(tip.x,tip.y)}
 if(!pinch&&now-lastPinch>1200){let hit=handRay(tip.x,tip.y);if(hit&&hit.object.userData.type==='table'&&Math.hypot(tip.x-thumb.x,tip.y-thumb.y)<.09)openCraft()}}}requestAnimationFrame(scan)}scan();
 }catch(err){handOn=false;document.querySelector('#status').textContent='Error de cámara: '+(err?.name||'desconocido')+'. Revisa permisos y HTTPS.';console.error(err)}};
 let last=performance.now();function animate(now){requestAnimationFrame(animate);let dt=Math.min(.04,(now-last)/1000);last=now;
