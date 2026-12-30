@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>BlockWorld VR</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#83c9ff;font-family:system-ui;color:white}
+#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 4px #000}
+#top{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:center}
+.pill{background:#17232bd9;border:1px solid #ffffff44;border-radius:14px;padding:8px 12px;font-weight:700}
+#cross{position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);border:2px solid white;border-radius:50%;box-shadow:0 0 4px #000}
+#bar{display:none!important;position:absolute;bottom:18px;left:50%;transform:translateX(-50%);display:flex;gap:8px;pointer-events:auto}
+.slot{width:48px;height:48px;background:#17232bd9;border:2px solid #ffffff88;border-radius:9px;display:grid;place-items:center;font-size:23px}
+.slot.active{border:3px solid #ffe56b;background:#38434ddd}
+#controls{display:none!important;position:absolute;bottom:18px;left:14px;gap:8px;pointer-events:none}
+button{border:1px solid #ffffff66;border-radius:12px;background:#17232be8;color:white;padding:10px 13px;font-weight:700;font-size:14px}
+#rightControls{display:none!important;position:absolute;bottom:85px;right:14px;display:grid;grid-template-columns:repeat(2,48px);gap:7px;pointer-events:auto}
+#panel{position:fixed;inset:0;background:linear-gradient(#102538cc,#07131ddd);display:grid;place-items:center;z-index:4}
+.card{width:min(92vw,440px);padding:24px;border:1px solid #ffffff44;border-radius:24px;background:#142b3bea;box-shadow:0 20px 70px #0008;text-align:center}
+h1{margin:0 0 8px;font-size:32px;letter-spacing:1px} .sub{color:#c5e3f5;margin-bottom:18px}
+#start{font-size:17px;padding:13px 24px;background:#39a85a;border:0}
+#hint{font-size:12px;color:#c5d9e5;line-height:1.5;margin-top:14px}
+#cam{position:fixed;right:8px;top:56px;width:116px;height:86px;object-fit:cover;transform:scaleX(-1);border:2px solid #ffffff77;border-radius:12px;display:none;z-index:2}
+#status{position:absolute;left:12px;bottom:80px;font-size:12px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<video id="cam" autoplay playsinline muted></video>
+<div id="hud">
+ <div id="top"><div class="pill">⛏ BLOCKWORLD</div><div class="pill" id="mode">MANOS ACTIVAS</div></div>
+ <div id="cross"></div><div id="status" class="pill">Activa ✋ y usa solo tus manos</div>
+ <div id="gestureHelp" class="pill" style="position:absolute;top:58px;left:12px;max-width:230px;font-size:11px;line-height:1.4">🤏 Pellizca: agarrar / soltar<br>✊ Puño + golpe hacia delante: romper<br>☝️ Índice extendido: avanzar<br>🤏 Pellizca la mesa: crafteo</div>
+ <div id="rightControls" style="display:none"><button id="hands">✋</button></div>\n <div id="controls">
+  <button id="moveL">◀</button><button id="moveF">▲</button><button id="moveB">▼</button><button id="moveR">▶</button>
+ </div>
+ 
+ 
+</div>
+<div id="craftPanel" class="hidden" style="position:fixed;inset:0;z-index:5;background:#07131dcc;place-items:center"><div class="card"><h1>MESA DE CRAFTEO</h1><div class="sub">Elige una receta para fabricar</div><div style="display:grid;gap:9px"><button class="recipe" data-item="wood">🪵 Tablones · 1 madera</button><button class="recipe" data-item="stone">🪨 Bloque de piedra · 2 piedra</button><button class="recipe" data-item="ore">💎 Bloque brillante · 1 mineral</button><button id="closeCraft">Cerrar</button></div><div id="craftMsg" class="sub" style="margin:12px 0 0"></div></div></div>\n<div id="panel"><div class="card"><h1>BLOCKWORLD <span style="color:#7de59a">VR</span></h1><div class="sub">Explora · construye · rompe bloques</div><button id="start">ACTIVAR CÁMARA Y ENTRAR</button><div id="hint">Modo inspirado en juegos de construcción voxel.<br>Activa ✋: cierra el puño y da un movimiento rápido hacia delante para romper. Pellizca un bloque para agarrarlo y suelta para colocarlo. Pellizca la mesa para abrir crafteo.<br>Para publicarlo usa GitHub Pages (HTTPS). En iPhone debes tocar una vez «Activar cámara» para conceder permiso; después, el juego se maneja con las manos. Safari no ofrece VR inmersiva WebXR.</div></div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const root=document.querySelector('#game');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x83c9ff); scene.fog=new THREE.Fog(0x83c9ff,28,75);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,120);
+camera.position.set(0,3.2,8);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xd9efff,0x64734b,2));
+const sun=new THREE.DirectionalLight(0xfff1d0,2.4);sun.position.set(-15,25,12);sun.castShadow=true;scene.add(sun);
+const mats={grass:new THREE.MeshStandardMaterial({color:0x63a83d,roughness:1}),dirt:new THREE.MeshStandardMaterial({color:0x80502f,roughness:1}),stone:new THREE.MeshStandardMaterial({color:0x858b91,roughness:1}),wood:new THREE.MeshStandardMaterial({color:0x95602f}),leaf:new THREE.MeshStandardMaterial({color:0x327d3b}),ore:new THREE.MeshStandardMaterial({color:0x27c9d8,metalness:.25,roughness:.35}),table:new THREE.MeshStandardMaterial({color:0x70401f,roughness:1})};
+const geo=new THREE.BoxGeometry(1,1,1), blocks=[]; const group=new THREE.Group();scene.add(group);
+function block(x,y,z,type='grass'){const m=new THREE.Mesh(geo,mats[type]||mats.dirt);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;m.userData.type=type;group.add(m);blocks.push(m);return m}
+for(let x=-18;x<=18;x++)for(let z=-18;z<=18;z++){let h=Math.floor(1.4+Math.sin(x*.23)*1.2+Math.cos(z*.19)*1.1);for(let y=-2;y<=h;y++)block(x,y,z,y===h?'grass':y>h-3?'dirt':'stone');}
+function tree(x,z){let h=3+Math.floor(Math.random()*2);for(let y=1;y<=h;y++)block(x,y,z,'wood');for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)for(let dy=h-1;dy<=h+2;dy++)if(Math.abs(dx)+Math.abs(dz)+(dy===h+2?2:0)<5&&Math.random()>.12)block(x+dx,dy,z+dz,'leaf')}
+for(let i=0;i<24;i++){let x=Math.round((Math.random()-.5)*30),z=Math.round((Math.random()-.5)*30);if(Math.abs(x)>4||Math.abs(z)>4)tree(x,z)}\n// Mesa de crafteo visible cerca del punto de inicio\nfor(let x=-1;x<=1;x++)for(let z=3;z<=5;z++)block(x,3,z,'table');
+// Small distant hills and clouds
+for(let i=0;i<22;i++){let x=(Math.random()-.5)*65,z=-22-Math.random()*22;let c=new THREE.Mesh(new THREE.BoxGeometry(5+Math.random()*7,2+Math.random()*5,5),mats.grass);c.position.set(x,0,z);scene.add(c)}
+const clouds=new THREE.Group();scene.add(clouds);for(let i=0;i<18;i++){let c=new THREE.Mesh(new THREE.BoxGeometry(2+Math.random()*3,.7,1.8),new THREE.MeshLambertMaterial({color:0xffffff}));c.position.set((Math.random()-.5)*65,12+Math.random()*5,-15-Math.random()*30);clouds.add(c)}
+const ray=new THREE.Raycaster();let selected='dirt',stereo=false,handOn=false,handPoint=null,lastPinch=0,heldBlock=null,handPinching=false,pinchStarted=0,craftOpen=false,lastPalmSize=0,lastPunchAt=0;\nconst craftPanel=document.querySelector('#craftPanel');\nfunction openCraft(){craftOpen=true;craftPanel.classList.remove('hidden');document.querySelector('#status').textContent='Mesa de crafteo abierta';}\nfunction closeCraft(){craftOpen=false;craftPanel.classList.add('hidden')}\ndocument.querySelector('#closeCraft').onclick=closeCraft;\ndocument.querySelectorAll('.recipe').forEach(btn=>btn.onclick=()=>{selected=btn.dataset.item;document.querySelectorAll('.slot').forEach(e=>e.classList.remove('active'));document.querySelector('.slot:nth-child(4)').classList.add('active');document.querySelector('#craftMsg').textContent='¡Fabricado! Bloque seleccionado: '+selected;closeCraft()});
+function target(){ray.setFromCamera(new THREE.Vector2(0,0),camera);return ray.intersectObjects(blocks,false).find(h=>h.distance<6)}
+function removeBlock(){let hit=target();if(hit){group.remove(hit.object);blocks.splice(blocks.indexOf(hit.object),1)}}
+function placeBlock(){let hit=target();if(hit){let p=hit.object.position.clone().add(hit.face.normal);let b=block(Math.round(p.x),Math.round(p.y),Math.round(p.z),selected);}}
+
+document.querySelectorAll('.slot').forEach((el,i)=>el.onclick=()=>{document.querySelectorAll('.slot').forEach(e=>e.classList.remove('active'));el.classList.add('active');selected=['dirt','stone','grass','wood','ore'][i]});
+let yaw=0,pitch=0,keys={};function look(dx,dy){yaw-=dx*.0025;pitch=Math.max(-1.2,Math.min(1.2,pitch-dy*.0025))}
+
+function bindMove(id,x,z){let el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.preventDefault();keys[id]=true});['pointerup','pointercancel','pointerleave'].forEach(t=>el.addEventListener(t,()=>keys[id]=false));}
+bindMove('moveF',0,-1);bindMove('moveB',0,1);bindMove('moveL',-1,0);bindMove('moveR',1,0);
+addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+
+document.querySelector('#start').onclick=()=>{document.querySelector('#panel').classList.add('hidden');document.querySelector('#hands').click();};
+let handsPromise=null;
+document.querySelector('#hands').onclick=async()=>{if(handOn){handOn=false;document.querySelector('#cam').style.display='none';document.querySelector('#status').textContent='Seguimiento de manos apagado';return}
+try{const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:640,height:480},audio:false});const video=document.querySelector('#cam');video.srcObject=stream;video.style.display='block';await video.play();handOn=true;document.querySelector('#status').textContent='Cargando seguimiento de manos…';
+const {FilesetResolver,HandLandmarker}=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14');
+const fs=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+const detector=await HandLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate:'GPU'},runningMode:'VIDEO',numHands:2});
+document.querySelector('#status').textContent='✋ Manos activas: da un puñetazo hacia delante para romper bloques';
+let stamp=-1;function scan(){if(!handOn)return;if(video.readyState>=2&&video.currentTime!==stamp){stamp=video.currentTime;let r=detector.detectForVideo(video,performance.now());if(r.landmarks?.length){let lm=r.landmarks[0],tip=lm[8],thumb=lm[4],wrist=lm[0],middleMcp=lm[9];handPoint={x:tip.x,y:tip.y};if(lastHandX!==null&&!handPinching){let dx=tip.x-lastHandX,dy=tip.y-lastHandY;yaw+=dx*1.9;pitch=Math.max(-1.15,Math.min(1.15,pitch+dy*1.5));}lastHandX=tip.x;lastHandY=tip.y;let pinch=Math.hypot(tip.x-thumb.x,tip.y-thumb.y)<.055;let now=performance.now();\n// A closed fist is estimated by curled fingertips; a quick increase in palm size signals a forward punch.\nlet curled=0;for(let id of [8,12,16,20]){let pip=id-2;let dTip=Math.hypot(lm[id].x-wrist.x,lm[id].y-wrist.y);let dPip=Math.hypot(lm[pip].x-wrist.x,lm[pip].y-wrist.y);if(dTip<dPip*.92)curled++;}\nlet fist=curled>=3;
+let indexTipDist=Math.hypot(lm[8].x-wrist.x,lm[8].y-wrist.y);
+let indexPipDist=Math.hypot(lm[6].x-wrist.x,lm[6].y-wrist.y);
+let middleCurled=Math.hypot(lm[12].x-wrist.x,lm[12].y-wrist.y)<Math.hypot(lm[10].x-wrist.x,lm[10].y-wrist.y)*.98;
+let ringCurled=Math.hypot(lm[16].x-wrist.x,lm[16].y-wrist.y)<Math.hypot(lm[14].x-wrist.x,lm[14].y-wrist.y)*.98;
+let pinkyCurled=Math.hypot(lm[20].x-wrist.x,lm[20].y-wrist.y)<Math.hypot(lm[18].x-wrist.x,lm[18].y-wrist.y)*.98;
+pointingForward=indexTipDist>indexPipDist*1.12&&middleCurled&&ringCurled&&pinkyCurled&&!pinch;
+let palmSize=Math.hypot(middleMcp.x-wrist.x,middleMcp.y-wrist.y);let forwardPunch=fist&&lastPalmSize>0&&palmSize>lastPalmSize*1.12&&now-lastPunchAt>550;lastPalmSize=palmSize;\nif(forwardPunch){lastPunchAt=now;if(!heldBlock&&!craftOpen){const hit=handRay(tip.x,tip.y);if(hit&&hit.object.userData.type!=='table'){group.remove(hit.object);blocks.splice(blocks.indexOf(hit.object),1);document.querySelector('#status').textContent='¡Bloque roto con un puñetazo!';}else if(hit?.object.userData.type==='table'){openCraft();}}}\nif(pinch&&!handPinching){handPinching=true;pinchStarted=now;lastPinch=now;handActionStart(tip.x,tip.y)}else if(!pinch&&handPinching){handPinching=false;handActionEnd(tip.x,tip.y)}\nif(!pinch&&now-lastPinch>1200){let hit=handRay(tip.x,tip.y);if(hit&&hit.object.userData.type==='table'&&Math.hypot(tip.x-thumb.x,tip.y-thumb.y)<.09)openCraft()}}}requestAnimationFrame(scan)}scan();
+}catch(err){handOn=false;document.querySelector('#status').textContent='No se pudo activar la cámara. Usa HTTPS y permite el acceso.';console.error(err)}};
+let last=performance.now();function animate(now){requestAnimationFrame(animate);let dt=Math.min(.04,(now-last)/1000);last=now;
+let f=pointingForward?1:0,side=0;
+let dir=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));let right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));camera.position.addScaledVector(dir,-f*dt*5);camera.position.addScaledVector(right,side*dt*5);
+camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;camera.position.y=3.2;
+clouds.position.x+=dt*.3;
+if(stereo){renderer.setScissorTest(true);let w=Math.floor(innerWidth/2),h=innerHeight;renderer.setSize(innerWidth,innerHeight,false);camera.aspect=w/h;camera.updateProjectionMatrix();camera.position.x-=Math.sin(yaw)*.032;renderer.setViewport(0,0,w,h);renderer.setScissor(0,0,w,h);renderer.render(scene,camera);camera.position.x+=Math.sin(yaw)*.064;renderer.setViewport(w,0,w,h);renderer.setScissor(w,0,w,h);renderer.render(scene,camera);camera.position.x-=Math.sin(yaw)*.032;renderer.setScissorTest(false)}else{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setViewport(0,0,innerWidth,innerHeight);renderer.render(scene,camera)}
+}requestAnimationFrame(animate);
+addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()});
+</script>
+</body></html>
